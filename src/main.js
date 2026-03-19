@@ -8,16 +8,28 @@ class GameScene extends Phaser.Scene {
   preload() {}
 
   create() {
-    this.label = this.add.text(
-      this.scale.width / 2,
-      this.scale.height / 2,
-      'Lentokone Jam',
-      { fontSize: '32px', color: '#ffffff' }
-    ).setOrigin(0.5);
+    this.planet = this.add.graphics();
+    this.drawPlanet();
 
-    this.scale.on('resize', (gameSize) => {
-      this.label.setPosition(gameSize.width / 2, gameSize.height / 2);
-    });
+    this.scale.on('resize', () => this.drawPlanet());
+  }
+
+  drawPlanet() {
+    const cx = this.scale.width / 2;
+    const cy = this.scale.height / 2;
+
+    this.planet.clear();
+    this.planet.fillStyle(0x2244cc, 1);
+    this.planet.fillCircle(cx, cy, 120);
+
+    this.planet.fillStyle(0x2244cc, 1);
+    this.planet.fillCircle(60, 60, 40);
+
+    this.planet.lineStyle(2, 0xffffff, 1);
+    this.planet.lineBetween(cx, cy, 60, 60);
+
+    this.planet.fillStyle(0xffffff, 1);
+    this.planet.fillCircle((cx + 60) / 2, (cy + 60) / 2, 10);
   }
 
   update() {}
