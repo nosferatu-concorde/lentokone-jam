@@ -50,15 +50,38 @@ class GameScene extends Phaser.Scene {
       enter: Phaser.Input.Keyboard.KeyCodes.ENTER,
     });
 
+    const getAngle = (from, to) =>
+      Math.atan2(to.y() - from.y(), to.x() - from.x());
+
     const cycleNeighbor = (dir) => {
-      const n = this.currentNode.neighbors.length;
-      this.selectedIdx = (this.selectedIdx + dir + 1 + n + 1) % (n + 1) - 1;
+      // dir: -1 = left (cos < 0), 1 = right (cos >= 0)
+      const sideNeighbors = this.currentNode.neighbors.filter(n => {
+        const a = getAngle(this.currentNode, n);
+        return dir === -1 ? Math.cos(a) < 0 : Math.cos(a) >= 0;
+      });
+
+      const current = this.selectedIdx >= 0 ? this.currentNode.neighbors[this.selectedIdx] : null;
+      const sideIdx = sideNeighbors.indexOf(current);
+
+      if (sideIdx === -1) {
+        // nothing selected on this side — select first
+        this.selectedIdx = sideNeighbors.length > 0
+          ? this.currentNode.neighbors.indexOf(sideNeighbors[0])
+          : -1;
+      } else {
+        // cycle through, wrap to none
+        const next = sideIdx + 1;
+        this.selectedIdx = next < sideNeighbors.length
+          ? this.currentNode.neighbors.indexOf(sideNeighbors[next])
+          : -1;
+      }
+
       this.hideMenu();
       const target = this.selectedIdx >= 0
         ? this.currentNode.neighbors[this.selectedIdx]
         : this.currentNode;
       this.panToNode(target);
-      this.cameras.main.zoomTo(1, 400, 'Power2');
+      this.cameras.main.setZoom(1);
       this.draw();
     };
 
@@ -99,8 +122,8 @@ class GameScene extends Phaser.Scene {
           this.currentNode.neighbors.forEach(n => { if (n.type !== 'waypoint') n.visited = true; });
         }
         this.selectedIdx = -1;
-        this.panToNode(this.currentNode);
-        this.cameras.main.zoomTo(1.3, 600, 'Power2');
+        this.panToNode(this.currentNode, 500);
+        this.cameras.main.zoomTo(1.3, 500, 'Power2');
         this.draw();
       }
       this.hideMenu();
@@ -109,8 +132,8 @@ class GameScene extends Phaser.Scene {
     this.scale.on('resize', () => this.hideMenu());
   }
 
-  panToNode(node) {
-    this.cameras.main.pan(node.x(), node.y(), 600, 'Power2');
+  panToNode(node, duration = 300) {
+    this.cameras.main.pan(node.x(), node.y(), duration, 'Power2');
   }
 
   dashedCircle(g, x, y, r, color, lineWidth) {
