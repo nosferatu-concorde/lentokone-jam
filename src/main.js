@@ -8,28 +8,206 @@ class GameScene extends Phaser.Scene {
   preload() {}
 
   create() {
-    this.planet = this.add.graphics();
-    this.drawPlanet();
+    // --- Nodes ---
+    const home    = { key: 'home',    x: () => this.scale.width / 2, y: () => this.scale.height / 2, r: 120, type: 'planet',  visited: true  };
+    const planet2 = { key: 'planet2', x: () => 60,                   y: () => 60,                    r: 40,  type: 'planet',  visited: false };
+    const station = {
+      key: 'station',
+      x: () => home.x() + 200 * Math.cos(Math.PI / 4) + 300,
+      y: () => home.y() - 200 * Math.sin(Math.PI / 4) - 300,
+      w: 28, h: 20, type: 'station', visited: false,
+    };
+    const mid1 = { key: 'mid1', x: () => (home.x() + planet2.x()) / 2, y: () => (home.y() + planet2.y()) / 2, r: 10, type: 'waypoint' };
+    const mid2 = { key: 'mid2', x: () => (home.x() + station.x()) / 2, y: () => (home.y() + station.y()) / 2, r: 10, type: 'waypoint' };
 
-    this.scale.on('resize', () => this.drawPlanet());
+    // --- Graph edges (adjacency) ---
+    home.neighbors    = [mid1, mid2];
+    planet2.neighbors = [mid1];
+    station.neighbors = [mid2];
+    mid1.neighbors    = [home, planet2];
+    mid2.neighbors    = [home, station];
+
+    this.allNodes = [home, planet2, station, mid1, mid2];
+    this.edges    = [[home, mid1], [mid1, planet2], [home, mid2], [mid2, station]];
+
+    this.currentNode = home;
+    this.selectedIdx = -1; // -1 = no path selected
+
+    this.graphics    = this.add.graphics();
+    this.menuGraphics = this.add.graphics();
+    this.menuText     = this.add.text(0, 0, '', { fontSize: '16px', color: '#ffffff' }).setVisible(false);
+    this.menuOpt1     = this.add.text(0, 0, '1. yes', { fontSize: '14px', color: '#00ff88' }).setVisible(false);
+    this.menuOpt2     = this.add.text(0, 0, '2. no',  { fontSize: '14px', color: '#ff4444' }).setVisible(false);
+    this.menuVisible  = false;
+
+    this.draw();
+
+    this.menuOption = 0; // 0 = yes, 1 = no
+
+    const keys = this.input.keyboard.addKeys({
+      left:  Phaser.Input.Keyboard.KeyCodes.LEFT,
+      right: Phaser.Input.Keyboard.KeyCodes.RIGHT,
+      up:    Phaser.Input.Keyboard.KeyCodes.UP,
+      down:  Phaser.Input.Keyboard.KeyCodes.DOWN,
+      enter: Phaser.Input.Keyboard.KeyCodes.ENTER,
+    });
+
+    const cycleNeighbor = (dir) => {
+      const n = this.currentNode.neighbors.length;
+      this.selectedIdx = (this.selectedIdx + dir + 1 + n + 1) % (n + 1) - 1;
+      this.hideMenu();
+      this.draw();
+    };
+
+    keys.left.on('down',  () => { if (!this.menuVisible) cycleNeighbor(-1); });
+    keys.right.on('down', () => { if (!this.menuVisible) cycleNeighbor(1); });
+
+    keys.up.on('down', () => {
+      if (this.menuVisible) {
+        this.menuOption = (this.menuOption + 1) % 2;
+        this.refreshMenuOptions();
+        return;
+      }
+      if (this.selectedIdx >= 0) {
+        const neighbor = this.currentNode.neighbors[this.selectedIdx];
+        if (neighbor.type !== 'waypoint' && !neighbor.visited) return;
+      }
+      this.menuOption = 0;
+      this.toggleMenu();
+    });
+
+    keys.down.on('down', () => {
+      if (this.menuVisible) {
+        this.menuOption = (this.menuOption + 1) % 2;
+        this.refreshMenuOptions();
+        return;
+      }
+      this.hideMenu();
+      this.draw();
+    });
+
+    keys.enter.on('down', () => {
+      if (!this.menuVisible) return;
+      if (this.menuOption === 0 && this.selectedIdx >= 0) {
+        // yes — travel to selected neighbor
+        this.currentNode = this.currentNode.neighbors[this.selectedIdx];
+        this.selectedIdx = -1;
+        this.draw();
+      }
+      this.hideMenu();
+    });
+
+    this.scale.on('resize', () => { this.hideMenu(); this.draw(); });
   }
 
-  drawPlanet() {
-    const cx = this.scale.width / 2;
-    const cy = this.scale.height / 2;
+  toggleMenu() {
+    this.menuVisible ? this.hideMenu() : this.showMenu();
+  }
 
-    this.planet.clear();
-    this.planet.fillStyle(0x2244cc, 1);
-    this.planet.fillCircle(cx, cy, 120);
+  showMenu() {
+    const isTravel = this.selectedIdx >= 0;
+    const node = isTravel ? this.currentNode.neighbors[this.selectedIdx] : this.currentNode;
+    const nodeR = node.r ?? Math.max(node.w, node.h) / 2;
+    const pad = 10, w = 100, lineH = 22;
+    const rows = isTravel ? 3 : 1; // title + 2 options, or just title
+    const h = pad + rows * lineH + pad;
+    const bx = node.x() - w / 2;
+    const by = node.y() - nodeR - h - 20;
 
-    this.planet.fillStyle(0x2244cc, 1);
-    this.planet.fillCircle(60, 60, 40);
+    this.menuGraphics.clear();
+    this.menuGraphics.fillStyle(0x111111, 0.9);
+    this.menuGraphics.fillRect(bx, by, w, h);
+    this.menuGraphics.lineStyle(1, 0xffffff, 0.6);
+    this.menuGraphics.strokeRect(bx, by, w, h);
 
-    this.planet.lineStyle(2, 0xffffff, 1);
-    this.planet.lineBetween(cx, cy, 60, 60);
+    const label = isTravel ? 'travel?' : 'info';
+    this.menuText.setText(label).setPosition(bx + pad, by + pad).setVisible(true);
 
-    this.planet.fillStyle(0xffffff, 1);
-    this.planet.fillCircle((cx + 60) / 2, (cy + 60) / 2, 10);
+    if (isTravel) {
+      this.menuOpt1.setPosition(bx + pad, by + pad + lineH).setVisible(true);
+      this.menuOpt2.setPosition(bx + pad, by + pad + lineH * 2).setVisible(true);
+      this.refreshMenuOptions();
+    } else {
+      this.menuOpt1.setVisible(false);
+      this.menuOpt2.setVisible(false);
+    }
+
+    this.menuVisible = true;
+  }
+
+  refreshMenuOptions() {
+    this.menuOpt1.setText(this.menuOption === 0 ? '> 1. yes' : '  1. yes');
+    this.menuOpt2.setText(this.menuOption === 1 ? '> 2. no'  : '  2. no');
+  }
+
+  hideMenu() {
+    this.menuGraphics.clear();
+    this.menuText.setVisible(false);
+    this.menuOpt1.setVisible(false);
+    this.menuOpt2.setVisible(false);
+    this.menuVisible = false;
+  }
+
+  draw() {
+    const g = this.graphics;
+    const selectedNeighbor = this.selectedIdx >= 0 ? this.currentNode.neighbors[this.selectedIdx] : null;
+    // when at a waypoint, the selected planet/station neighbor is the destination
+    const destinationNode = this.currentNode.type === 'waypoint' && selectedNeighbor?.type !== 'waypoint'
+      ? selectedNeighbor
+      : null;
+    const activeColor = selectedNeighbor ? 0x00ff88 : 0xffff00;
+
+    g.clear();
+
+    // --- Lines (bottom layer) ---
+    for (const [a, b] of this.edges) {
+      const isSelected = selectedNeighbor && (
+        (a === this.currentNode && b === selectedNeighbor) ||
+        (b === this.currentNode && a === selectedNeighbor));
+      const otherEnd = a === this.currentNode ? b : b === this.currentNode ? a : null;
+      const unreachable = otherEnd && otherEnd.type !== 'waypoint' && otherEnd.visited === false;
+      const color = isSelected ? 0x00ff88 : unreachable ? 0x555555 : 0xffffff;
+      g.lineStyle(2, color, 1);
+      g.lineBetween(a.x(), a.y(), b.x(), b.y());
+    }
+
+    // --- Waypoints ---
+    for (const node of this.allNodes) {
+      if (node.type !== 'waypoint') continue;
+      const isCurrent  = node === this.currentNode;
+      const isSelected = node === selectedNeighbor;
+      g.fillStyle(0xffffff, 1);
+      g.fillCircle(node.x(), node.y(), node.r);
+      if (isCurrent || isSelected) {
+        g.lineStyle(2, isCurrent && !selectedNeighbor ? activeColor : 0x00ff88, 1);
+        g.strokeCircle(node.x(), node.y(), node.r + 8);
+      }
+    }
+
+    // --- Planets ---
+    for (const node of this.allNodes) {
+      if (node.type !== 'planet') continue;
+      const isCurrent  = node === this.currentNode;
+      const isSelected = node === selectedNeighbor;
+      g.fillStyle(node.visited ? 0x2244cc : 0x555555, 1);
+      g.fillCircle(node.x(), node.y(), node.r);
+      if (isCurrent || node === destinationNode) {
+        g.lineStyle(2, isCurrent ? activeColor : 0x00ff88, 1);
+        g.strokeCircle(node.x(), node.y(), node.r + 12);
+      }
+    }
+
+    // --- Station ---
+    for (const node of this.allNodes) {
+      if (node.type !== 'station') continue;
+      const isCurrent = node === this.currentNode;
+      g.fillStyle(0xaaaaaa, 1);
+      g.fillRect(node.x() - node.w / 2, node.y() - node.h / 2, node.w, node.h);
+      if (isCurrent || node === destinationNode) {
+        g.lineStyle(2, isCurrent ? activeColor : 0x00ff88, 1);
+        g.strokeRect(node.x() - node.w / 2 - 8, node.y() - node.h / 2 - 8, node.w + 16, node.h + 16);
+      }
+    }
   }
 
   update() {}
