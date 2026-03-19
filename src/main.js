@@ -8,15 +8,10 @@ class GameScene extends Phaser.Scene {
   preload() {}
 
   create() {
-    // --- Nodes ---
-    const home    = { key: 'home',    x: () => this.scale.width / 2, y: () => this.scale.height / 2, r: 120, type: 'planet',  visited: true  };
-    const planet2 = { key: 'planet2', x: () => 60,                   y: () => 60,                    r: 40,  type: 'planet',  visited: false };
-    const station = {
-      key: 'station',
-      x: () => home.x() + 200 * Math.cos(Math.PI / 4) + 300,
-      y: () => home.y() - 200 * Math.sin(Math.PI / 4) - 300,
-      w: 28, h: 20, type: 'station', visited: false,
-    };
+    // --- Nodes (fixed world coordinates) ---
+    const home    = { key: 'home',    x: () => 1500, y: () => 1000, r: 120, type: 'planet',  visited: true  };
+    const planet2 = { key: 'planet2', x: () => 400,  y: () => 300,  r: 40,  type: 'planet',  visited: false };
+    const station = { key: 'station', x: () => 2100, y: () => 400,  w: 28, h: 20, type: 'station', visited: false };
     const mid1 = { key: 'mid1', x: () => (home.x() + planet2.x()) / 2, y: () => (home.y() + planet2.y()) / 2, r: 10, type: 'waypoint' };
     const mid2 = { key: 'mid2', x: () => (home.x() + station.x()) / 2, y: () => (home.y() + station.y()) / 2, r: 10, type: 'waypoint' };
 
@@ -42,6 +37,7 @@ class GameScene extends Phaser.Scene {
     this.menuOpt2     = this.add.text(0, 0, '2. no',  { fontSize: '14px', color: '#ff4444' }).setVisible(false);
     this.menuVisible  = false;
 
+    this.cameras.main.centerOn(home.x(), home.y());
     this.draw();
 
     this.menuOption = 0; // 0 = yes, 1 = no
@@ -58,6 +54,11 @@ class GameScene extends Phaser.Scene {
       const n = this.currentNode.neighbors.length;
       this.selectedIdx = (this.selectedIdx + dir + 1 + n + 1) % (n + 1) - 1;
       this.hideMenu();
+      const target = this.selectedIdx >= 0
+        ? this.currentNode.neighbors[this.selectedIdx]
+        : this.currentNode;
+      this.panToNode(target);
+      this.cameras.main.zoomTo(1, 400, 'Power2');
       this.draw();
     };
 
@@ -91,15 +92,25 @@ class GameScene extends Phaser.Scene {
     keys.enter.on('down', () => {
       if (!this.menuVisible) return;
       if (this.menuOption === 0 && this.selectedIdx >= 0) {
-        // yes — travel to selected neighbor
         this.currentNode = this.currentNode.neighbors[this.selectedIdx];
+        this.currentNode.visited = true;
+        // arriving at a waypoint unlocks connected planets/stations
+        if (this.currentNode.type === 'waypoint') {
+          this.currentNode.neighbors.forEach(n => { if (n.type !== 'waypoint') n.visited = true; });
+        }
         this.selectedIdx = -1;
+        this.panToNode(this.currentNode);
+        this.cameras.main.zoomTo(1.3, 600, 'Power2');
         this.draw();
       }
       this.hideMenu();
     });
 
-    this.scale.on('resize', () => { this.hideMenu(); this.draw(); });
+    this.scale.on('resize', () => this.hideMenu());
+  }
+
+  panToNode(node) {
+    this.cameras.main.pan(node.x(), node.y(), 600, 'Power2');
   }
 
   dashedCircle(g, x, y, r, color, lineWidth) {
@@ -185,7 +196,7 @@ class GameScene extends Phaser.Scene {
         (b === this.currentNode && a === selectedNeighbor));
       const otherEnd = a === this.currentNode ? b : b === this.currentNode ? a : null;
       const unreachable = otherEnd && otherEnd.type !== 'waypoint' && otherEnd.visited === false;
-      const color = isSelected ? 0x00ff88 : unreachable ? 0x555555 : 0xffffff;
+      const color = isSelected ? 0x3a9e6e : unreachable ? 0x555555 : 0xffffff;
       g.lineStyle(2, color, 1);
       g.lineBetween(a.x(), a.y(), b.x(), b.y());
     }
@@ -198,8 +209,8 @@ class GameScene extends Phaser.Scene {
       g.fillStyle(0xffffff, 1);
       g.fillCircle(node.x(), node.y(), node.r);
       if (isCurrent || isSelected) {
-        const r = node.r + 8 + (isSelected ? pulseOffset : 0);
-        const color = isCurrent ? activeColor : 0x00ff88;
+        const r = node.r + 8 + (isCurrent && !selectedNeighbor ? pulseOffset : isSelected ? pulseOffset : 0);
+        const color = isCurrent ? activeColor : 0x3a9e6e;
         this.dashedCircle(g, node.x(), node.y(), r, color, 3);
       }
     }
@@ -212,8 +223,8 @@ class GameScene extends Phaser.Scene {
       g.fillStyle(node.visited ? 0x2244cc : 0x555555, 1);
       g.fillCircle(node.x(), node.y(), node.r);
       if (isCurrent || node === destinationNode) {
-        const r = node.r + 12 + (node === destinationNode ? pulseOffset : 0);
-        const color = isCurrent ? activeColor : 0x00ff88;
+        const r = node.r + 12 + ((isCurrent && !selectedNeighbor) || node === destinationNode ? pulseOffset : 0);
+        const color = isCurrent ? activeColor : 0x3a9e6e;
         this.dashedCircle(g, node.x(), node.y(), r, color, 3);
       }
     }
@@ -225,8 +236,8 @@ class GameScene extends Phaser.Scene {
       g.fillStyle(0xaaaaaa, 1);
       g.fillRect(node.x() - node.w / 2, node.y() - node.h / 2, node.w, node.h);
       if (isCurrent || node === destinationNode) {
-        const r = Math.max(node.w, node.h) / 2 + 10 + (node === destinationNode ? pulseOffset : 0);
-        const color = isCurrent ? activeColor : 0x00ff88;
+        const r = Math.max(node.w, node.h) / 2 + 10 + ((isCurrent && !selectedNeighbor) || node === destinationNode ? pulseOffset : 0);
+        const color = isCurrent ? activeColor : 0x3a9e6e;
         this.dashedCircle(g, node.x(), node.y(), r, color, 3);
       }
     }
