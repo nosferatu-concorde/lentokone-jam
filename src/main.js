@@ -31,7 +31,9 @@ class GameScene extends Phaser.Scene {
     this.edges    = [[home, mid1], [mid1, planet2], [home, mid2], [mid2, station]];
 
     this.currentNode = home;
-    this.selectedIdx = -1; // -1 = no path selected
+    this.selectedIdx = -1;
+    this.pulseOffset = 0;
+    this.activeRotation = 0;
 
     this.graphics    = this.add.graphics();
     this.menuGraphics = this.add.graphics();
@@ -100,6 +102,22 @@ class GameScene extends Phaser.Scene {
     this.scale.on('resize', () => { this.hideMenu(); this.draw(); });
   }
 
+  dashedCircle(g, x, y, r, color, lineWidth) {
+    const dash = 0.22, gap = 0.12, total = dash + gap;
+    g.lineStyle(lineWidth, color, 1);
+    let angle = this.activeRotation;
+    const end = this.activeRotation + Math.PI * 2;
+    while (angle < end) {
+      const a1 = angle;
+      const a2 = Math.min(angle + dash, end);
+      g.lineBetween(
+        x + r * Math.cos(a1), y + r * Math.sin(a1),
+        x + r * Math.cos(a2), y + r * Math.sin(a2)
+      );
+      angle += total;
+    }
+  }
+
   toggleMenu() {
     this.menuVisible ? this.hideMenu() : this.showMenu();
   }
@@ -155,7 +173,8 @@ class GameScene extends Phaser.Scene {
     const destinationNode = this.currentNode.type === 'waypoint' && selectedNeighbor?.type !== 'waypoint'
       ? selectedNeighbor
       : null;
-    const activeColor = selectedNeighbor ? 0x00ff88 : 0xffff00;
+    const activeColor = 0xff8800;
+    const pulseOffset = this.pulseOffset;
 
     g.clear();
 
@@ -179,8 +198,9 @@ class GameScene extends Phaser.Scene {
       g.fillStyle(0xffffff, 1);
       g.fillCircle(node.x(), node.y(), node.r);
       if (isCurrent || isSelected) {
-        g.lineStyle(2, isCurrent && !selectedNeighbor ? activeColor : 0x00ff88, 1);
-        g.strokeCircle(node.x(), node.y(), node.r + 8);
+        const r = node.r + 8 + (isSelected ? pulseOffset : 0);
+        const color = isCurrent ? activeColor : 0x00ff88;
+        this.dashedCircle(g, node.x(), node.y(), r, color, 3);
       }
     }
 
@@ -192,8 +212,9 @@ class GameScene extends Phaser.Scene {
       g.fillStyle(node.visited ? 0x2244cc : 0x555555, 1);
       g.fillCircle(node.x(), node.y(), node.r);
       if (isCurrent || node === destinationNode) {
-        g.lineStyle(2, isCurrent ? activeColor : 0x00ff88, 1);
-        g.strokeCircle(node.x(), node.y(), node.r + 12);
+        const r = node.r + 12 + (node === destinationNode ? pulseOffset : 0);
+        const color = isCurrent ? activeColor : 0x00ff88;
+        this.dashedCircle(g, node.x(), node.y(), r, color, 3);
       }
     }
 
@@ -204,13 +225,18 @@ class GameScene extends Phaser.Scene {
       g.fillStyle(0xaaaaaa, 1);
       g.fillRect(node.x() - node.w / 2, node.y() - node.h / 2, node.w, node.h);
       if (isCurrent || node === destinationNode) {
-        g.lineStyle(2, isCurrent ? activeColor : 0x00ff88, 1);
-        g.strokeRect(node.x() - node.w / 2 - 8, node.y() - node.h / 2 - 8, node.w + 16, node.h + 16);
+        const r = Math.max(node.w, node.h) / 2 + 10 + (node === destinationNode ? pulseOffset : 0);
+        const color = isCurrent ? activeColor : 0x00ff88;
+        this.dashedCircle(g, node.x(), node.y(), r, color, 3);
       }
     }
   }
 
-  update() {}
+  update(time, delta) {
+    this.pulseOffset = Math.sin(time / 300) * 1.5;
+    this.activeRotation += (delta / 13333) * Math.PI * 2;
+    this.draw();
+  }
 }
 
 const config = {
